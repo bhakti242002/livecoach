@@ -122,4 +122,6 @@ export interface HealthInfo {
   llm: boolean;
   model: string | null;
   reason?: string;
+  /** true when there is no API server (static hosting): the engine runs in the browser */
+  local?: boolean;
 }

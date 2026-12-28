@@ -30,7 +30,8 @@ export function App() {
 
   const scenario = SCENARIOS.find((s) => s.id === scenarioId)!;
   const modelOn = useModel && Boolean(health?.llm);
-  const coach = useCoach(transcript, modelOn);
+  const local = Boolean(health?.local);
+  const coach = useCoach(transcript, modelOn, local);
   const { summary, loading: summarizing, run: summarize, clear: clearSummary } = useSummary();
 
   const elapsed = startedAt ? now - startedAt : 0;
@@ -84,7 +85,7 @@ export function App() {
   const endCall = () => {
     setPlaying(false);
     setEnded(true);
-    summarize(transcript, modelOn);
+    summarize(transcript, modelOn, local);
   };
 
   // keyboard: space play/pause, → step
@@ -109,7 +110,8 @@ export function App() {
     return m;
   }, [coach.flags]);
 
-  const status = health === null ? "connecting" : health.llm ? `Claude · ${health.model}` : "Rules only (offline)";
+  const status =
+    health === null ? "connecting" : health.llm ? `Claude · ${health.model}` : local ? "Rules engine · in your browser" : "Rules only (offline)";
 
   return (
     <div className="app">

@@ -10,6 +10,12 @@ A working prototype of live sales coaching for virtual life insurance agents. As
 
 Built as a proof of work for Nohl's founding engineer role. It targets the "live sales coaching" and "AI agents that coach reps mid-call" parts of the product.
 
+## Live demo
+
+**https://bhakti242002.github.io/livecoach/**
+
+Pick a scenario and press Play, or switch to Live / roleplay and run your own call. The hosted demo runs the deterministic engine entirely in your browser. It's the same TypeScript the server uses, so there's no backend to keep alive. Run it locally with an API key to add the Claude coaching pass.
+
 ## Run it
 
 ```bash
@@ -30,7 +36,7 @@ npm run dev
 | `COACH_OFFLINE` | unset | `1` forces rules-only mode |
 | `API_PORT` | `8787` | |
 
-`npm test` runs the engine tests and `npm run typecheck` checks types. `npm start` builds the client and serves everything from the API port.
+`npm test` runs the engine tests and `npm run typecheck` checks types. `npm start` builds the client and serves everything from the API port. Every push to `main` runs the tests and redeploys the demo to GitHub Pages (`.github/workflows/pages.yml`).
 
 **Two modes**
 

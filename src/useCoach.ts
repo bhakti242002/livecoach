@@ -9,6 +9,17 @@ import type {
   NeedsProfile,
   Utterance,
 } from "../shared/types";
+// The deterministic engine has no Node dependencies, so the same code runs in the browser
+// when the app is hosted statically with no API server behind it.
+import { runFastPath } from "../server/coach/fastpath";
+import { summarizeOffline } from "../server/coach/summary";
+
+const LOCAL_HEALTH: HealthInfo = {
+  llm: false,
+  model: null,
+  local: true,
+  reason: "Hosted demo: the rules engine runs in your browser. Run it locally with an API key for the Claude pass.",
+};
 
 export interface CoachState {
   fast: FastPathResult | null;
@@ -43,7 +54,17 @@ async function readStream(res: Response, onEvent: (e: CoachEvent) => void) {
 export function useHealth() {
   const [health, setHealth] = useState<HealthInfo | null>(null);
   useEffect(() => {
-    fetch("/api/health").then((r) => r.json()).then(setHealth).catch(() => setHealth({ llm: false, model: null, reason: "api unreachable" }));
+    if (import.meta.env.VITE_STATIC === "1") {
+      setHealth(LOCAL_HEALTH);
+      return;
+    }
+    fetch("/api/health")
+      .then((r) => {
+        if (!r.ok || !r.headers.get("content-type")?.includes("json")) throw new Error("no api");
+        return r.json();
+      })
+      .then(setHealth)
+      .catch(() => setHealth(LOCAL_HEALTH));
   }, []);
   return health;
 }
@@ -52,7 +73,7 @@ export function useHealth() {
  * Re-coaches whenever the transcript grows. A newer turn aborts the in-flight request,
  * so the rep never sees advice for a moment that has already passed.
  */
-export function useCoach(transcript: Utterance[], useModel: boolean) {
+export function useCoach(transcript: Utterance[], useModel: boolean, local: boolean) {
   const [state, setState] = useState<CoachState>(EMPTY);
   const ctrl = useRef<AbortController | null>(null);
   const profileRef = useRef<NeedsProfile>({});
@@ -65,6 +86,11 @@ export function useCoach(transcript: Utterance[], useModel: boolean) {
       return;
     }
     ctrl.current?.abort();
+    if (local) {
+      const fast = runFastPath(transcript);
+      setState((s) => ({ ...s, fast, flags: fast.flags, profile: fast.profile, modelPending: false, modelError: null }));
+      return;
+    }
     const ac = new AbortController();
     ctrl.current = ac;
     const forId = transcript.at(-1)!.id;
@@ -101,7 +127,7 @@ export function useCoach(transcript: Utterance[], useModel: boolean) {
       .catch((err) => {
         if (!ac.signal.aborted) setState((s) => ({ ...s, modelPending: false, modelError: String(err) }));
       });
-  }, [transcript, useModel]);
+  }, [transcript, useModel, local]);
 
   useEffect(() => () => ctrl.current?.abort(), []);
   return state;
@@ -114,9 +140,14 @@ function stripUndefined<T extends object>(o: T): Partial<T> {
 export function useSummary() {
   const [summary, setSummary] = useState<CallSummary | null>(null);
   const [loading, setLoading] = useState(false);
-  const run = useCallback(async (transcript: Utterance[], useModel: boolean) => {
+  const run = useCallback(async (transcript: Utterance[], useModel: boolean, local = false) => {
     setLoading(true);
     try {
+      if (local) {
+        await new Promise((r) => setTimeout(r, 400)); // let the loading state render
+        setSummary(summarizeOffline(transcript, runFastPath(transcript)));
+        return;
+      }
       const res = await fetch("/api/summary", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
